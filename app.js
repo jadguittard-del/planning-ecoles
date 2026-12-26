@@ -113,7 +113,7 @@ function viewToday() {
       <p><b>${pct}<small> %</small></b><span>${S.n}</span><span class="sub">${p.total ? `${hm(p.done)} sur ${hm(p.total)}` : `${c} sur ${n} étapes`}</span></p>
     </section>
     <section class="side" aria-label="Prochaine date ${S.n}">
-      ${due ? `<a class="tile${urgent(due.d) ? ' hot' : ''}" href="#planning/${due.d}"><b>${left ? 'J-' + left : 'Jour J'}</b><span>${dm(due.d)}</span></a><p>${esc(due.n)}</p>` : `<div class="tile"><b>Fini</b></div><p>Plus de date</p>`}
+      ${due ? `<a class="tile${urgent(due.d) ? ' hot' : ''}" href="#planning/${due.d}"><b>${left ? 'J-' + left : 'Jour<br>J'}</b><span>${dm(due.d)}</span></a><p>${esc(due.n)}</p>` : `<div class="tile"><b>Fini</b></div><p>Plus de date</p>`}
       <div class="nut"><svg viewBox="0 0 133 60" aria-hidden="true"><path d="M30 0C45 0 52 11 66.5 11S88 0 103 0a30 30 0 0 1 0 60C88 60 81 49 66.5 49S45 60 30 60A30 30 0 0 1 30 0Z"/></svg>
         <button data-a="school" data-n="-1" aria-label="École précédente"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 6v12L7 12z"/></svg></button><button data-a="school" data-n="1" aria-label="École suivante"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6v12l9-6z"/></svg></button></div>
     </section>
@@ -127,7 +127,6 @@ const row = s => {
     <button class="tickb" data-a="done" data-id="${esc(s.id)}" aria-pressed="${!!s.done}" aria-label="${esc(n)}, ${rel(s.d)} ${hm(s.s)} : fait">${s.done ? ico('check') : ''}</button>
     <button class="body" data-a="edit" data-id="${esc(s.id)}"><span class="time">${s.d < today() && !s.done ? dl(s.d) + ', ' : ''}${hm(s.s)} – ${hm(s.e)}</span><b>${esc(t?.n || 'Séance')}</b><span>${esc(t ? SCHOOLS[t.sc].n : '')}</span></button></li>`;
 };
-let lastPlan = [];
 function viewPlan(arg) {
   const d0 = /^\d{4}-\d\d-\d\d$/.test(arg) && arg >= START && arg <= END ? arg : today() > END ? END : today() < START ? START : today();
   const w = monday(d0), days = Array.from({ length: 7 }, (_, i) => addDays(w, i));
@@ -136,6 +135,7 @@ function viewPlan(arg) {
   const inWeek = all.filter(s => days.includes(s.d));
   const cs = days.flatMap(d => coursesOn(U, d));
   const h0 = Math.min(540, ...inWeek.map(s => s.s), ...cs.map(c => c.s)), h1 = Math.max(1200, ...inWeek.map(s => s.e), ...cs.map(c => c.e));
+  const span = `--h0:${Math.floor(h0 / 60) * 60};--h1:${Math.ceil(h1 / 60) * 60}`;
   const work = inWeek.reduce((n, s) => n + s.e - s.s, 0);
   const go = n => { const d = addDays(w, n); return addDays(d, 6) < START || d > END ? '' : `href="#planning/${d}"`; };
   const day = d => {
@@ -151,7 +151,7 @@ function viewPlan(arg) {
   };
   return `<header class="bar"><div><h1>${w.slice(0, 7) === days[6].slice(0, 7) ? dm(w).split(' ')[0] : dm(w)} – ${dm(days[6])}</h1><p>${work ? `${hm(work)} pour tes dossiers` : 'Rien de prévu pour tes dossiers'}</p></div>
     <div class="tools"><a class="round" ${go(-7)} ${go(-7) ? '' : 'aria-disabled="true" role="link"'} aria-label="Semaine précédente">${ico('prev')}</a><a class="round" ${go(7)} ${go(7) ? '' : 'aria-disabled="true" role="link"'} aria-label="Semaine suivante">${ico('next')}</a><button class="round" data-a="add" data-d="${days.includes(today()) ? today() : w}" aria-label="Ajouter une séance ou un cours">${ico('plus')}</button></div></header>
-  <div class="week" style="--h0:${Math.floor(h0 / 60) * 60};--h1:${Math.ceil(h1 / 60) * 60}"><div class="hours" aria-hidden="true">${Array.from({ length: Math.ceil(h1 / 60) - Math.floor(h0 / 60) }, (_, i) => Math.floor(h0 / 60) + i).map(h => `<span style="--s:${h * 60}">${h} h</span>`).join('')}</div>${days.map(day).join('')}</div>`;
+  <div class="week"><div class="hours" style="${span}" aria-hidden="true">${Array.from({ length: Math.ceil(h1 / 60) - Math.floor(h0 / 60) }, (_, i) => Math.floor(h0 / 60) + i).map(h => `<span style="--s:${h * 60}">${h} h</span>`).join('')}</div><div class="days"><div class="track" style="${span}">${days.map(day).join('')}</div></div></div>`;
 }
 
 /* ---------- Écoles ---------- */
@@ -200,8 +200,33 @@ const way = ([v, a], [w, b]) => {
 };
 addEventListener('hashchange', () => {
   if (location.hash === '#vue') return;
-  go(way(shown, route()), () => { render(); scrollTo(0, 0); $('#vue').focus({ preventScroll: true }); toDay(); });
+  const to = route(), dir = way(shown, to);
+  if (shown[0] === 'planning' && to[0] === 'planning' && dir !== 'fade') return slide(dir === 'next' ? 1 : -1);
+  go(dir, () => { render(); scrollTo(0, 0); $('#vue').focus({ preventScroll: true }); toDay(); });
 });
+// Les semaines forment un ruban : celle qui part et celle qui arrive glissent ensemble. Un clic rapide repart de la position en cours.
+function slide(n) {
+  const old = [...$('.days').children], x = new DOMMatrix(getComputedStyle(old[0]).transform).m41, y = $('.hours').getBoundingClientRect().top;
+  const arrow = document.activeElement.closest('.tools a')?.getAttribute('aria-label');
+  render();
+  (arrow && $(`.tools [href][aria-label="${arrow}"]`) || $('#vue')).focus({ preventScroll: true });
+  toDay();
+  if (still.matches) return;
+  const box = $('.days'), w = box.offsetWidth + 32, opt = { duration: 480, easing: 'cubic-bezier(.32, .72, 0, 1)' };
+  const move = (el, k) => el.animate([{ transform: `translateX(${x + (k + n) * w}px)` }, { transform: `translateX(${k * w}px)` }], opt);
+  move(box.firstChild, 0);
+  for (const el of old) {
+    el.k = (el.k || 0) - n;
+    if (!el.k) continue; // retour sur une semaine encore visible : la nouvelle la remplace
+    el.getAnimations().forEach(a => a.cancel());
+    el.classList.add('ghost'); el.inert = true;
+    el.style.transform = `translateX(${el.k * w}px)`; // reste hors champ jusqu'à son retrait
+    box.append(el);
+    move(el, el.k).onfinish = () => el.remove();
+  }
+  anim($('.hours'), { transform: `translateY(${y - $('.hours').getBoundingClientRect().top}px)` }, 480);
+  document.querySelectorAll('.bar h1, .bar p').forEach(e => anim(e, { opacity: .3, transform: `translateX(${n * 20}px)` }, 480));
+}
 function toDay() { const [v, a] = route(); const d = a || today(); if (v === 'planning' && innerWidth < 900 && wd(d) !== 1) $(`#j-${d}`)?.scrollIntoView(); }
 
 let toastT;
@@ -263,7 +288,7 @@ function openSettings() {
   open('Synchro', c ? `<p>Tes données sont dans <b>${esc(c.repo)}</b>.</p><p id="sync-state" role="status">${esc(syncMsg || 'Pas encore synchronisé.')}</p>
     <button class="btn main" data-a="sync">Synchroniser maintenant</button><div class="more"><button class="btn" data-a="logout">Déconnecter cet appareil</button></div>`
     : `<p>Pour retrouver le même planning sur ton téléphone et ton ordinateur, connecte chacun à ton dépôt GitHub privé.</p>
-    <ol class="steps"><li>Sur GitHub, ouvre <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">la création de clé</a>.</li><li>Dans « Repository access », choisis « Only select repositories », puis planning-data.</li><li>Dans « Permissions », ajoute « Contents » en « Read and write ». Rien d’autre.</li><li>Copie la clé et colle-la ici. Elle reste sur cet appareil.</li></ol>
+    <ol class="steps"><li>Sur GitHub, ouvre <a href="https://github.com/settings/personal-access-tokens/new?name=Planning&expires_in=120&contents=write" target="_blank" rel="noopener">la création de clé</a>.</li><li>Dans « Repository access », choisis « Only select repositories », puis planning-data.</li><li>Touche « Generate token ». Les droits sont déjà réglés.</li><li>Copie la clé, qui commence par github_pat_, et colle-la ici. Elle reste sur cet appareil.</li></ol>
     <form data-f="sync">${field('Dépôt', `<input name="r" required autocomplete="off" autocapitalize="off" spellcheck="false" value="${location.hostname.endsWith('.github.io') ? esc(location.hostname.split('.')[0]) + '/planning-data' : ''}" placeholder="ton-nom/planning-data">`)}${field('Clé GitHub', '<input name="t" type="password" required autocomplete="off">')}
     <p class="error" role="alert"></p><button class="btn main">Connecter</button></form>`);
 }

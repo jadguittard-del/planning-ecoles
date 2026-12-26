@@ -27,7 +27,7 @@ const dec = s => JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(s.repl
 
 export async function connect(repo, token) {
   if (!/^[\w.-]+\/[\w.-]+$/.test(repo)) throw new Error('Écris le dépôt comme ceci : ton-nom/planning-data');
-  if (!token) throw new Error('Colle ta clé GitHub.');
+  if (!/^(github_pat_|ghp_)\w+$/.test(token)) throw new Error('Ce n’est pas une clé GitHub : elle commence par github_pat_. Sur GitHub, copie-la avec le bouton à côté de la clé, puis colle-la ici.');
   const c = { repo, token };
   if (!(await api(c, '')).private) throw new Error('Ce dépôt est public : tout le monde verrait tes données. Rends-le privé, puis réessaie.');
   localStorage.setItem(KEY, JSON.stringify(c));
