@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { TASKS, EVENTS, SEED, SCHOOLS } from './data.js';
-import { plan, missed, merge, coursesOn, tasks, progress, wd, addDays, monday } from './plan.js';
+import { plan, missed, merge, coursesOn, blocksOn, tasks, progress, wd, addDays, monday } from './plan.js';
 
 const set = (u, o, t = 1) => ({ ...u, ...Object.fromEntries(Object.entries(o).map(([k, v]) => [k, { t, v }])) });
 const last = (p, id) => p.sessions.filter(s => s.task === id).at(-1).d;
@@ -55,6 +55,17 @@ test('créneau bloqué, séance déplacée, cours ajouté ou annulé', () => {
   assert(!plan(u, '2026-12-26').sessions.some(s => s.d === '2027-01-07' && s.s < 960 && s.e > 840));
   assert.equal(coursesOn(set(SEED, { 'skip:eng@2027-01-04': true }), '2027-01-04').filter(c => c.off).length, 1);
   assert.equal(coursesOn(set(SEED, { 'crs:eng': null }), '2027-01-04').length, 1);
+});
+
+test('un créneau bloqué ne recouvre ni cours, ni séance fixée, ni autre créneau', () => {
+  const d = '2027-01-02', on = o => blocksOn(set(SEED, { 'blk:a': { d, s: 600, e: 780 }, ...o }), d).map(b => [b.s, b.e]);
+  assert.deepEqual(on({}), [[600, 780]]);
+  assert.deepEqual(on({ 'crs:t': { n: 'Train', d, s: 559, e: 720 } }), [[720, 780]]);
+  assert.deepEqual(on({ 'crs:t': { n: 'Train', d, s: 559, e: 800 } }), []);
+  assert.deepEqual(on({ 'pin:p': { task: 'ume1', d, s: 660, e: 720 } }), [[600, 660], [720, 780]]);
+  assert.deepEqual(on({ 'blk:b': { d, s: 720, e: 840 } }), [[600, 780], [780, 840]]);
+  const u = set(SEED, { 'blk:a': { d, s: 600, e: 780 }, 'crs:t': { n: 'Train', d, s: 559, e: 720 } });
+  assert(!plan(u, '2026-12-26').sessions.some(s => s.d === d && s.s < 780), 'le créneau reste bloqué pour le calcul');
 });
 
 test('sujet ajouté à la main et heures modifiées', () => {

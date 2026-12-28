@@ -144,7 +144,7 @@ function viewPlan(arg) {
     const bl = [
       ...all.filter(s => s.d === d).map(s => [s.s, row(s)]),
       ...coursesOn(U, d).map(c => [c.s, `<li class="blk course${c.off ? ' off' : ''}" style="--s:${c.s};--e:${c.e}"><button class="body" data-a="course" data-id="${esc(c.id)}" data-d="${d}"><span class="time">${hm(c.s)} – ${hm(c.e)}</span><b>${esc(c.n)}</b><span>${c.off ? 'Annulé' : 'Cours'}</span></button></li>`]),
-      ...blocksOn(U, d).map(b => [b.s, `<li class="blk free" style="--s:${b.s};--e:${b.e}"><button class="body" data-a="unblock" data-id="${esc(b.id)}"><span class="time">${hm(b.s)} – ${hm(b.e)}</span><b>Pas disponible</b><span>Toucher pour libérer</span></button></li>`])
+      ...blocksOn(U, d).filter(b => b.e - b.s >= 30).map(b => [b.s, `<li class="blk free" style="--s:${b.s};--e:${b.e}"><button class="body" data-a="unblock" data-id="${esc(b.id)}"><span class="time">${hm(b.s)} – ${hm(b.e)}</span><b>Pas disponible</b><span>Toucher pour libérer</span></button></li>`])
     ].sort((a, b) => a[0] - b[0]).map(x => x[1]);
     return `<section class="day${d === today() ? ' is-today' : ''}${d < today() ? ' past' : ''}" id="j-${d}" aria-labelledby="h-${d}"><h2 id="h-${d}"><span>${DAY[wd(d)].slice(0, 3)}.</span> <b>${+d.slice(8)}</b>${d === today() ? '<span class="vh"> aujourd’hui</span>' : ''}</h2>
       <ul class="evs">${ev.join('')}</ul><ul class="rows grid">${bl.join('') || (ev.length ? '' : '<li class="none">Libre</li>')}</ul></section>`;

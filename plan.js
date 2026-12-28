@@ -25,9 +25,17 @@ export function coursesOn(u, d) {
     .map(c => ({ ...c, on: d, off: !!u[`skip:${c.id}@${d}`]?.v }));
 }
 
-export const blocksOn = (u, d) => list(u, 'blk:').filter(b => b.d === d);
-
 const cut = (free, busy) => busy.reduce((f, [s, e]) => f.flatMap(([a, b]) => e <= a || s >= b ? [[a, b]] : [[a, s], [e, b]].filter(([x, y]) => y > x)), free);
+
+// Un créneau « Pas disponible » laisse la place aux cours et aux séances fixées, pour ne jamais les recouvrir.
+export function blocksOn(u, d) {
+  const busy = [...coursesOn(u, d).filter(c => !c.off), ...list(u, 'done:'), ...list(u, 'pin:')].filter(x => (x.on ?? x.d) === d).map(x => [x.s, x.e]);
+  return list(u, 'blk:').filter(b => b.d === d).sort(byTime).flatMap(b => {
+    const free = cut([[b.s, b.e]], busy);
+    busy.push([b.s, b.e]);
+    return free.map(([s, e]) => ({ ...b, s, e }));
+  });
+}
 
 // Place les heures restantes dans les créneaux libres, à partir du jour `from`.
 export function plan(u, from) {
